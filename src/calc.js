@@ -26,11 +26,16 @@ const DEFAULT_SLOPE_PERCENT = 100; // 傾斜係数（%）。1以上
  * @param {object} [settings]
  * @returns {{amounts: Record<string, number>, remainder: number, warnings: Array<{code:string, message:string, id?:string}>}}
  *   remainder：幹事がいないときの「会計額 − 全員の合計」（幹事がいれば 0）
- *   warnings の code：PRESENCE_ZERO / TARGET_NEGATIVE / ORGANIZER_ABSENT / ORGANIZER_NEGATIVE
+ *   warnings の code：
+ *     ZERO_STAY（在席0分のため0円。id 付き）
+ *     NEGATIVE_DISTRIBUTABLE（配分対象額がマイナスのため確定していない人は0円）
+ *     ZERO_DISTRIBUTABLE（配分対象額がちょうど0のため確定していない人は0円）
+ *     ORGANIZER_ABSENT / ORGANIZER_NEGATIVE
  */
 export function calcSession(session, settings = DEFAULT_SETTINGS) {
   const s = normalizeSettings(settings);
   const { start, end, bill, allYouCanDrinkMinutes, organizerId, participants } = session;
+  assertAYCDGiven(allYouCanDrinkMinutes);
   assertInt(start, 'start');
   assertInt(end, 'end');
   assertInt(bill, 'bill', 0);
@@ -55,13 +60,16 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
   const weights = open.map((p) => {
     const t = presence(p, start, end);
     if (t === 0) {
-      warnings.push({ code: 'PRESENCE_ZERO', id: p.id, message: `${p.id} の在席時間が0分のため、この会の配分から外しました` });
+      warnings.push(zeroStayWarning(p.id));
     }
     return weight(t, T, p.slopePercent, s);
   });
   const totalWeight = sum(weights);
+  const hasOpenOthers = open.some((p) => p.id !== organizerId);
   if (target < 0) {
-    warnings.push({ code: 'TARGET_NEGATIVE', message: '確定済みの合計が会計額を超えています。確定していない人は0円にしました' });
+    warnings.push(negativeDistributableWarning());
+  } else if (target === 0 && hasOpenOthers) {
+    warnings.push(zeroDistributableWarning());
   }
 
   const amounts = {};
@@ -92,10 +100,10 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
 /**
  * 現金のみの人が途中退出するときの、その場での確定額。
  * - 飲み放題あり：基準時間＝飲み放題時間。まだ在席中の他の人は
- *   「参加時刻から飲み放題の終わり（開始＋飲み放題時間）までいる」とみなす
+ *   「参加時刻から max(飲み放題の終わり（開始＋飲み放題時間）, now) までいる」とみなす
  * - 飲み放題なし：「今この会を締めたら」として計算（基準時間＝開始から now まで）
  * - 既に退出した人は実際の在席時間、既に確定済みの人は暫定会計額から差し引いて配分から外す
- * - 在席0分の人は配分から外す。退出する本人が0分、または配分対象額が0以下なら 0 を返す
+ * - 在席0分の人は配分から外す。退出する本人が0分、または配分対象額が0以下なら 0 円で、理由を warnings に入れる
  * @param {object} p
  * @param {number} p.start 会の開始時刻（分）
  * @param {number} p.now 退出時刻（分）
@@ -104,11 +112,14 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
  * @param {string} p.leaverId 退出する人の id
  * @param {Array} p.participants その会の参加者（calcSession と同じ形）
  * @param {object} [settings]
- * @returns {number} 丸め単位で切り上げた確定額（円）
+ * @returns {{amount: number, warnings: Array<{code:string, message:string, id?:string}>}}
+ *   amount：丸め単位で切り上げた確定額（円）
+ *   warnings の code：ZERO_STAY / NEGATIVE_DISTRIBUTABLE / ZERO_DISTRIBUTABLE
  */
 export function calcProvisional(p, settings = DEFAULT_SETTINGS) {
   const s = normalizeSettings(settings);
   const { start, now, allYouCanDrinkMinutes, provisionalBill, leaverId, participants } = p;
+  assertAYCDGiven(allYouCanDrinkMinutes);
   assertInt(start, 'start');
   assertInt(now, 'now');
   assertInt(provisionalBill, 'provisionalBill', 0);
@@ -125,19 +136,29 @@ export function calcProvisional(p, settings = DEFAULT_SETTINGS) {
   const others = participants.filter((x) => x.id !== leaverId);
   const target = provisionalBill - sum(others.filter((x) => x.confirmedAmount != null).map((x) => x.confirmedAmount));
 
-  const leaverWeight = weight(presence({ ...leaver, leaveAt: now }, start, now), T, leaver.slopePercent, s);
+  const warnings = [];
+  const leaverStay = presence({ ...leaver, leaveAt: now }, start, now);
+  if (leaverStay === 0) warnings.push(zeroStayWarning(leaverId));
+  const leaverWeight = weight(leaverStay, T, leaver.slopePercent, s);
+
+  // 在席中の人が「いるとみなす」終わりの時刻（飲み放題なしなら今）
+  const assumedEnd = hasAYCD ? Math.max(start + T, now) : now;
   let totalWeight = leaverWeight;
   for (const x of others) {
     if (x.confirmedAmount != null) continue;
     const stillHere = x.leaveAt == null || x.leaveAt > now; // 同じ分に帰った人は「帰った人」
-    const t = hasAYCD && stillHere
-      ? presence({ joinAt: x.joinAt }, start, start + T) // 飲み放題の終わりまでいるとみなす
+    const t = stillHere
+      ? presence({ joinAt: x.joinAt }, start, assumedEnd)
       : presence(x, start, now);
+    if (t === 0) warnings.push(zeroStayWarning(x.id));
     totalWeight += weight(t, T, x.slopePercent, s);
   }
 
-  if (leaverWeight === 0 || target <= 0) return 0;
-  return ceilShare(target, leaverWeight, totalWeight, s.roundUnit);
+  if (target < 0) warnings.push(negativeDistributableWarning());
+  else if (target === 0) warnings.push(zeroDistributableWarning());
+
+  const amount = leaverWeight === 0 || target <= 0 ? 0 : ceilShare(target, leaverWeight, totalWeight, s.roundUnit);
+  return { amount, warnings };
 }
 
 /** 暫定会計額の初期値（コース単価 × その会の人数）。コース外の注文は画面で足す */
@@ -193,6 +214,23 @@ function ceilShare(target, w, totalWeight, unit) {
 
 function sum(arr) {
   return arr.reduce((a, b) => a + b, 0);
+}
+
+function zeroStayWarning(id) {
+  return { code: 'ZERO_STAY', id, message: `${id} の在席時間が0分のため、0円にして配分から外しました` };
+}
+
+function negativeDistributableWarning() {
+  return { code: 'NEGATIVE_DISTRIBUTABLE', message: '確定済みの合計が会計額を超えています。確定していない人は0円にしました' };
+}
+
+function zeroDistributableWarning() {
+  return { code: 'ZERO_DISTRIBUTABLE', message: '配分対象額（会計額 − 確定済みの合計）が0円のため、確定していない人は0円にしました' };
+}
+
+/** 飲み放題時間の書き忘れを防ぐ（なしは null を明示して渡す） */
+function assertAYCDGiven(v) {
+  if (v === undefined) throw new Error('allYouCanDrinkMinutes を指定してください（飲み放題なしは null）');
 }
 
 function normalizeSettings(settings) {
