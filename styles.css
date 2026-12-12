@@ -1,0 +1,191 @@
+/* 常にダークモード。iPhone幅（390px）基準、文字は大きめ、ボタンは48px以上 */
+:root {
+  --bg: #121212;
+  --surface: #1e1e1e;
+  --surface2: #2a2a2a;
+  --text: #f2f2f2;
+  --muted: #a0a0a0;
+  --accent: #4fc3f7;
+  --present: #2e7d32;
+  --present-text: #e8f5e9;
+  --cash: #f9a825;
+  --warn-bg: #4a3b00;
+  --warn-text: #ffe082;
+  --error-bg: #5c1a1a;
+  --error-text: #ffcdd2;
+  --danger: #e57373;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
+}
+
+h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+h2 { font-size: 1.15rem; margin: 24px 0 8px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+
+.muted { color: var(--muted); font-size: 0.9rem; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .grow { flex: 1; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+.right { text-align: right; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---- ボタン・入力 ---- */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+button.primary, .button.primary { background: var(--accent); color: #002233; }
+button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+button.block, .button.block { display: flex; width: 100%; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
+  min-height: 48px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #444;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.1rem; /* 16px 以上でないと iPhone で自動ズームされる */
+}
+label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 0.9rem; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--text); font-size: 1rem; margin: 0; }
+.check input { width: 24px; height: 24px; }
+
+/* セグメント（PayPay可／現金のみ など） */
+.seg { display: flex; border-radius: 10px; overflow: hidden; border: 1px solid #444; }
+.seg button { flex: 1; border-radius: 0; background: var(--surface); font-weight: 500; padding: 8px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #002233; font-weight: 700; }
+
+/* ---- カード・一覧 ---- */
+.card { background: var(--surface); border-radius: 14px; padding: 12px 16px; }
+.card + .card { margin-top: 12px; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list > li { padding: 10px 0; border-bottom: 1px solid #333; }
+.list > li:last-child { border-bottom: none; }
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--surface2);
+  color: var(--muted);
+}
+.badge.cash { background: var(--cash); color: #3a2a00; }
+.badge.ok { background: var(--present); color: var(--present-text); }
+
+.warn, .error { border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 0.95rem; }
+.warn { background: var(--warn-bg); color: var(--warn-text); }
+.error { background: var(--error-bg); color: var(--error-text); }
+
+/* ---- ライブ記録のタイル ---- */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile {
+  min-height: 96px;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--present);
+  color: var(--present-text);
+  font-size: 1.25rem;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.tile .sub { font-size: 0.85rem; font-weight: 500; opacity: 0.9; }
+.tile.left { background: #3a3a3a; color: #9e9e9e; }
+.tile.cash:not(.left) { box-shadow: inset 0 0 0 3px var(--cash); }
+
+.live-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.clock { font-size: 1.6rem; font-weight: 700; }
+
+/* 画面下に固定するボタン */
+.bottom-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(18, 18, 18, 0.95);
+  border-top: 1px solid #333;
+}
+.bottom-bar .inner { max-width: 480px; margin: 0 auto; display: flex; gap: 8px; }
+.bottom-bar .inner > * { flex: 1; }
+
+/* 取り消しトースト（5秒表示） */
+.toast {
+  position: fixed;
+  left: 16px; right: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  max-width: 448px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: #333;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+}
+.toast .grow { flex: 1; }
+
+/* ダイアログ（長押しの時刻修正、途中参加の選択） */
+.sheet-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex; align-items: flex-end; justify-content: center;
+  z-index: 30;
+}
+.sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+/* 精算結果の表 */
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 4px; border-bottom: 1px solid #333; text-align: left; vertical-align: middle; }
+th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+td.num, th.num { text-align: right; }
+.total-row td { font-weight: 700; border-bottom: none; }
+
+/* 戻るリンクも押しやすい高さにする */
+.back { display: inline-flex; align-items: center; min-height: 48px; }
+/* 一覧のカードは左右に余白を付ける（.list の padding:0 を上書き） */
+.list.card { padding: 4px 16px; }

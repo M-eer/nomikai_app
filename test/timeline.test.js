@@ -1,7 +1,7 @@
 // 出来事ログ → 在席状況 の変換（src/timeline.js）のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toMinutes, buildPresence, toCalcParticipants, membersAtEnd } from '../src/timeline.js';
+import { toMinutes, buildPresence, toCalcParticipants, membersAtEnd, parseSessionTime } from '../src/timeline.js';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 14, 10, 0); // 会の開始（ミリ秒）
@@ -116,4 +116,29 @@ test('退出だけ取り消されたら、確定も無効にする（在席中�
   const p = buildPresence([join, leave, confirm, undo]);
   assert.equal(p.A.leaveAt, null);
   assert.equal(p.A.confirmedAmount, null);
+});
+
+test('退出を取り消してから再度退出しても、古い確定は復活しない', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 60 * MIN);
+  const confirm = log('confirm', 'A', T0 + 60 * MIN, { amount: 2000 });
+  const undo = log('undo', 'A', T0 + 61 * MIN, { targetLogId: leave.id });
+  const leave2 = log('leave', 'A', T0 + 90 * MIN);
+  const p = buildPresence([join, leave, confirm, undo, leave2]);
+  assert.equal(p.A.leaveAt, T0 + 90 * MIN);
+  assert.equal(p.A.confirmedAmount, null);
+});
+
+test('parseSessionTime：会の開始以後で最初のその時刻にする（日付またぎ・後日の修正・開始前・未来）', () => {
+  const start = new Date(2026, 10, 14, 23, 1).getTime(); // 11/14 23:01 開始（端末の時刻帯）
+  const at = (mo, d, h, mi) => new Date(2026, mo, d, h, mi).getTime();
+  const nextMorning = at(10, 15, 1, 0);
+  assert.equal(parseSessionTime('23:30', start, nextMorning), at(10, 14, 23, 30));
+  assert.equal(parseSessionTime('00:10', start, nextMorning), at(10, 15, 0, 10)); // 日付をまたぐ
+  assert.equal(parseSessionTime('23:01', start, nextMorning), start); // 開始と同じ分
+  // 2日後に会計を直しても、終了時刻は会の当日のまま
+  assert.equal(parseSessionTime('00:40', start, new Date(2026, 10, 16, 10, 0).getTime()), at(10, 15, 0, 40));
+  assert.throws(() => parseSessionTime('22:00', start, nextMorning), /開始より前/);
+  assert.throws(() => parseSessionTime('00:50', start, at(10, 15, 0, 30)), /未来/);
+  assert.throws(() => parseSessionTime('', start, nextMorning), /時刻を入力/);
 });

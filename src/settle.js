@@ -86,6 +86,7 @@ export function settleSession({ event, participants, session, logs }) {
     messages: result.warnings.map((w) => warningText(w, names, receiverId, event.organizerId)),
     needsReceiver,
     receiverCandidates,
+    confirmedIds: calcParticipants.filter((p) => p.confirmedAmount != null).map((p) => p.id),
   };
 }
 

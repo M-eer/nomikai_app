@@ -2,16 +2,14 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121212">
   <title>飲み会精算</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main id="app">データ層の確認用ページ（2bで画面に置き換える）</main>
-  <script type="module">
-    import * as db from './src/db.js';
-    import { settleEvent } from './src/settle.js';
-    window.db = db;
-    window.settleEvent = settleEvent;
-  </script>
+  <main id="app"></main>
+  <script type="module" src="src/app.js"></script>
 </body>
 </html>

@@ -119,6 +119,24 @@ export async function createEvent({ name, date }) {
   return event;
 }
 
+/**
+ * 保存されている最新の値を読み直し、fields だけを書き換える。
+ * 画面が持っている古いオブジェクトで丸ごと上書きして、直前の変更を消さないため。
+ */
+async function patch(storeName, id, fields) {
+  return tx(storeName, 'readwrite', async (s) => {
+    const cur = await done(s[storeName].get(id));
+    if (!cur) throw new Error('保存先が見つかりません（削除された可能性があります）');
+    const next = { ...cur, ...fields };
+    await done(s[storeName].put(next));
+    return next;
+  });
+}
+
+export const patchEvent = (id, fields) => patch('events', id, fields);
+export const patchParticipant = (id, fields) => patch('participants', id, fields);
+export const patchSession = (id, fields) => patch('sessions', id, fields);
+
 export async function updateEvent(event) {
   await tx('events', 'readwrite', (s) => done(s.events.put(event)));
 }

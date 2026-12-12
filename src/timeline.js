@@ -9,6 +9,26 @@
 
 export const MS_PER_MINUTE = 60_000;
 
+const DAY = 24 * 3600_000;
+export const MAX_SESSION_HOURS = 12;
+
+/**
+ * 会の中の時刻（"HH:MM"）を、会の開始 startMs 以後で最初に来るその時刻（ミリ秒）にする。
+ * 日付をまたぐ会（23:00 開始 → 00:30）も扱え、後日に修正しても日付がずれない。
+ * 会の開始から12時間を超える（＝開始より前の時刻を入れた）場合や、now より後（未来）の場合はエラー。
+ */
+export function parseSessionTime(value, startMs, now = Date.now()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value ?? '');
+  if (!m) throw new Error('時刻を入力してください');
+  const d = new Date(startMs);
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  let ms = d.getTime();
+  if (ms < Math.floor(startMs / MS_PER_MINUTE) * MS_PER_MINUTE) ms += DAY;
+  if (ms - startMs > MAX_SESSION_HOURS * 3600_000) throw new Error('会の開始より前の時刻は入力できません');
+  if (ms > now) throw new Error('未来の時刻は入力できません');
+  return ms;
+}
+
 /** ミリ秒の時刻を「会の開始からの分」に切り捨てて整数にする */
 export function toMinutes(ms, startMs) {
   return Math.floor((ms - startMs) / MS_PER_MINUTE);
@@ -49,6 +69,8 @@ export function buildPresence(logs) {
       presence[id].leaveAt = timeOf(l);
       presence[id].leaveLogId = l.id;
     } else if (l.type === 'confirm') {
+      // 確定は、取り消されていない退出のあとにあるときだけ有効（退出を取り消して再度退出した場合に古い確定を復活させない）
+      if (presence[id].leaveLogId == null) continue;
       presence[id].confirmedAmount = l.amount;
       presence[id].confirmLogId = l.id;
     }
