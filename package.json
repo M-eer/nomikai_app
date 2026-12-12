@@ -1,0 +1,6 @@
+{
+  "name": "nomikai_app",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
