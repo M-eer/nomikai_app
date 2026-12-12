@@ -1,0 +1,119 @@
+// 出来事ログ → 在席状況 の変換（src/timeline.js）のテスト
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toMinutes, buildPresence, toCalcParticipants, membersAtEnd } from '../src/timeline.js';
+
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 10, 14, 10, 0); // 会の開始（ミリ秒）
+
+// ログを作る小さな関数。id は記録順（IndexedDB の autoIncrement と同じ）
+let nextId = 1;
+function log(type, participantId, at, extra = {}) {
+  return { id: nextId++, type, participantId, at, ...extra };
+}
+
+test('toMinutes は会の開始からの分に切り捨てる', () => {
+  assert.equal(toMinutes(T0, T0), 0);
+  assert.equal(toMinutes(T0 + 59_999, T0), 0);
+  assert.equal(toMinutes(T0 + MIN, T0), 1);
+  assert.equal(toMinutes(T0 + 60 * MIN + 30_000, T0), 60);
+});
+
+test('参加・退出をそのまま組み立てる', () => {
+  const logs = [log('join', 'A', T0), log('join', 'B', T0), log('leave', 'A', T0 + 60 * MIN)];
+  const p = buildPresence(logs);
+  assert.equal(p.A.joinAt, T0);
+  assert.equal(p.A.leaveAt, T0 + 60 * MIN);
+  assert.equal(p.B.leaveAt, null);
+});
+
+test('取り消し（undo）で退出がなかったことになる', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 30 * MIN);
+  const logs = [join, leave, log('undo', 'A', T0 + 30 * MIN, { targetLogId: leave.id })];
+  assert.equal(buildPresence(logs).A.leaveAt, null);
+});
+
+test('参加を取り消すと、その人はその会にいないことになる', () => {
+  const join = log('join', 'E', T0 + 10 * MIN);
+  const logs = [log('join', 'A', T0), join, log('undo', 'E', T0 + 10 * MIN, { targetLogId: join.id })];
+  assert.deepEqual(Object.keys(buildPresence(logs)), ['A']);
+});
+
+test('時刻修正（fix）は最後の修正が効き、修正の取り消しで1つ前に戻る', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 90 * MIN);
+  const fix1 = log('fix', 'A', T0 + 60 * MIN, { targetLogId: leave.id });
+  const fix2 = log('fix', 'A', T0 + 45 * MIN, { targetLogId: leave.id });
+  const base = [join, leave, fix1, fix2];
+  assert.equal(buildPresence(base).A.leaveAt, T0 + 45 * MIN);
+
+  const undoFix2 = log('undo', 'A', T0, { targetLogId: fix2.id });
+  assert.equal(buildPresence([...base, undoFix2]).A.leaveAt, T0 + 60 * MIN);
+});
+
+test('確定（confirm）と、確定の取り消しで PayPay 扱いに戻る', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 60 * MIN);
+  const confirm = log('confirm', 'A', T0 + 60 * MIN, { amount: 1800 });
+  const logs = [join, leave, confirm];
+  assert.equal(buildPresence(logs).A.confirmedAmount, 1800);
+
+  const undo = log('undo', 'A', T0 + 61 * MIN, { targetLogId: confirm.id });
+  const p = buildPresence([...logs, undo]);
+  assert.equal(p.A.confirmedAmount, null);
+  assert.equal(p.A.leaveAt, T0 + 60 * MIN); // 退出時刻は残る
+});
+
+test('ログの並びが記録順でなくても id 順に処理する', () => {
+  const leave = { id: 2, type: 'leave', participantId: 'A', at: T0 + 30 * MIN };
+  const fix = { id: 3, type: 'fix', participantId: 'A', at: T0 + 20 * MIN, targetLogId: 2 };
+  const join = { id: 1, type: 'join', participantId: 'A', at: T0 };
+  assert.equal(buildPresence([fix, leave, join]).A.leaveAt, T0 + 20 * MIN);
+});
+
+test('toCalcParticipants は計算用の分（整数）に変換し、参加者の並び順にする', () => {
+  const logs = [
+    log('join', 'B', T0),
+    log('join', 'A', T0),
+    log('join', 'E', T0 + 60 * MIN + 59_000),
+    log('leave', 'A', T0 + 60 * MIN + 30_000),
+    log('confirm', 'A', T0 + 60 * MIN + 30_000, { amount: 2000 }),
+  ];
+  const result = toCalcParticipants(buildPresence(logs), ['A', 'B', 'C', 'E'], T0);
+  assert.deepEqual(result, [
+    { id: 'A', joinAt: 0, leaveAt: 60, confirmedAmount: 2000 },
+    { id: 'B', joinAt: 0 },
+    { id: 'E', joinAt: 60 },
+  ]);
+});
+
+test('membersAtEnd は会の終了時点で在席している人（在席者の引き継ぎ用）', () => {
+  const join = log('join', 'C', T0);
+  const logs = [
+    log('join', 'A', T0), log('join', 'B', T0), join,
+    log('leave', 'A', T0 + 60 * MIN),
+    log('undo', 'C', T0, { targetLogId: join.id }),
+  ];
+  assert.deepEqual(membersAtEnd(buildPresence(logs), ['A', 'B', 'C']), ['B']);
+});
+
+test('2回目の参加は無視し、退出・確定を消さない（MVPでは再参加しない）', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 60 * MIN);
+  const confirm = log('confirm', 'A', T0 + 60 * MIN, { amount: 2000 });
+  const again = log('join', 'A', T0 + 70 * MIN);
+  const p = buildPresence([join, leave, confirm, again]);
+  assert.equal(p.A.leaveAt, T0 + 60 * MIN);
+  assert.equal(p.A.confirmedAmount, 2000);
+});
+
+test('退出だけ取り消されたら、確定も無効にする（在席中なのに確定額が残らないように）', () => {
+  const join = log('join', 'A', T0);
+  const leave = log('leave', 'A', T0 + 60 * MIN);
+  const confirm = log('confirm', 'A', T0 + 60 * MIN, { amount: 2000 });
+  const undo = log('undo', 'A', T0 + 61 * MIN, { targetLogId: leave.id });
+  const p = buildPresence([join, leave, confirm, undo]);
+  assert.equal(p.A.leaveAt, null);
+  assert.equal(p.A.confirmedAmount, null);
+});

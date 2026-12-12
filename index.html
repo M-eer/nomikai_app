@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>飲み会精算</title>
+</head>
+<body>
+  <main id="app">データ層の確認用ページ（2bで画面に置き換える）</main>
+  <script type="module">
+    import * as db from './src/db.js';
+    import { settleEvent } from './src/settle.js';
+    window.db = db;
+    window.settleEvent = settleEvent;
+  </script>
+</body>
+</html>
