@@ -25,12 +25,12 @@ const DEFAULT_SLOPE_PERCENT = 100; // 傾斜係数（%）。1以上
  *   confirmedAmount があれば確定済み（再計算しない）
  * @param {object} [settings]
  * @returns {{amounts: Record<string, number>, remainder: number, warnings: Array<{code:string, message:string, id?:string}>}}
- *   remainder：幹事がいないときの「会計額 − 全員の合計」（幹事がいれば 0）
+ *   remainder：幹事がいない（在席0分を含む）ときの「会計額 − 全員の合計」（幹事がいれば 0）
  *   warnings の code：
  *     ZERO_STAY（在席0分のため0円。id 付き）
  *     NEGATIVE_DISTRIBUTABLE（配分対象額がマイナスのため確定していない人は0円）
  *     ZERO_DISTRIBUTABLE（配分対象額がちょうど0のため確定していない人は0円）
- *     ORGANIZER_ABSENT / ORGANIZER_NEGATIVE
+ *     ORGANIZER_ABSENT（幹事がいない、または在席0分）/ ORGANIZER_NEGATIVE
  */
 export function calcSession(session, settings = DEFAULT_SETTINGS) {
   const s = normalizeSettings(settings);
@@ -51,6 +51,8 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
   if (organizer && organizer.confirmedAmount != null) {
     throw new Error('端数の受け取り先は確定済みにできません');
   }
+  // 在席0分の幹事は「その会にいない」と同じ扱い（0円にして配分から外し、端数は remainder で返す）
+  const organizerPresent = organizer != null && presence(organizer, start, end) > 0;
 
   const confirmed = participants.filter((p) => p.confirmedAmount != null);
   const open = participants.filter((p) => p.confirmedAmount == null);
@@ -65,7 +67,7 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
     return weight(t, T, p.slopePercent, s);
   });
   const totalWeight = sum(weights);
-  const hasOpenOthers = open.some((p) => p.id !== organizerId);
+  const hasOpenOthers = open.some((p) => !(organizerPresent && p.id === organizerId));
   if (target < 0) {
     warnings.push(negativeDistributableWarning());
   } else if (target === 0 && hasOpenOthers) {
@@ -75,20 +77,20 @@ export function calcSession(session, settings = DEFAULT_SETTINGS) {
   const amounts = {};
   for (const p of confirmed) amounts[p.id] = p.confirmedAmount;
   open.forEach((p, i) => {
-    if (p.id === organizerId) return;
+    if (organizerPresent && p.id === organizerId) return;
     amounts[p.id] = target <= 0 || weights[i] === 0 ? 0 : ceilShare(target, weights[i], totalWeight, s.roundUnit);
   });
 
   let remainder = 0;
   const othersSum = sum(Object.values(amounts));
-  if (organizer) {
+  if (organizerPresent) {
     amounts[organizerId] = bill - othersSum;
     if (amounts[organizerId] < 0) {
       warnings.push({ code: 'ORGANIZER_NEGATIVE', message: '幹事の金額がマイナスです。端数の受け取り先を選び直してください' });
     }
   } else {
     remainder = bill - othersSum;
-    warnings.push({ code: 'ORGANIZER_ABSENT', message: '幹事がこの会にいません。端数の受け取り先を選んでください' });
+    warnings.push({ code: 'ORGANIZER_ABSENT', message: '幹事がこの会にいません（または在席0分です）。端数の受け取り先を選んでください' });
   }
 
   // 元の並び順で返す

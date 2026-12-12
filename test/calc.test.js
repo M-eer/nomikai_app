@@ -138,6 +138,17 @@ test('幹事がその会にいない場合は警告を返し、端数は remaind
   assert.deepEqual(r.warnings.map((w) => w.code), ['ORGANIZER_ABSENT']);
 });
 
+test('幹事の在席が0分の会は、幹事がいない会と同じ扱い（ORGANIZER_ABSENT）', () => {
+  const r = calcSession({
+    start: 0, end: 120, bill: 10000, allYouCanDrinkMinutes: null, organizerId: ORG,
+    participants: [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: ORG, joinAt: 120 }],
+  });
+  // 幹事は在席0分なので0円で配分から外し、A・B・C は切り上げ。端数は remainder で返す
+  assert.deepEqual(r.amounts, { A: 3400, B: 3400, C: 3400, [ORG]: 0 });
+  assert.equal(r.remainder, -200);
+  assert.deepEqual(r.warnings.map((w) => w.code), ['ZERO_STAY', 'ORGANIZER_ABSENT']);
+});
+
 test('幹事の金額がマイナスになる場合は警告を返す', () => {
   const r = calcSession({
     start: 0, end: 120, bill: 10000, allYouCanDrinkMinutes: null, organizerId: ORG,
