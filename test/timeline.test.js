@@ -238,3 +238,21 @@ test('予定あり：その場精算で確定して退出した人も、次の�
   assert.deepEqual(r.ids, ['A', 'K']);
   assert.deepEqual(r.excluded, []);
 });
+
+test('予定あり：1次会に最後までいて2次会に来なかった予定メンバーは、3次会でチェックしたまま absent に入る', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'B', T0), log('join', 'K', T0)); // 全員最後まで
+  const s2 = presence(log('join', 'B', T0), log('join', 'K', T0)); // A は来なかった
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'B', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['A', 'B', 'K']);
+  assert.deepEqual(r.absent, ['A']);
+  assert.deepEqual(r.excluded, []);
+});
+
+test('予定あり：外した人（途中退出）は absent に重ねて入れない。まだどの会も始まっていなければ absent は空', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'K', T0), log('leave', 'A', T0 + 30 * MIN));
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'K'], prevPlanned: null, startedPresences: [s1] });
+  assert.deepEqual(r.excluded, ['A']);
+  assert.deepEqual(r.absent, []);
+  const r0 = defaultMembers({ order: ORDER, planned: ['A', 'K'], prevPlanned: null, startedPresences: [] });
+  assert.deepEqual(r0.absent, []);
+});

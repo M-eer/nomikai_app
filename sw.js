@@ -3,7 +3,7 @@
 // ★ アプリのファイル（index.html / styles.css / manifest.webmanifest / icons/ / src/）を変えたら、
 //    VERSION を1つ上げること。上げないと、iPhone に入っている古い版が使われ続ける。
 //    （pre-commit フック tools/hooks/pre-commit が、上げ忘れたコミットを止める）
-const VERSION = 3;
+const VERSION = 4;
 const CACHE = `nomikai-v${VERSION}`;
 
 // 保存するファイルの一覧。ファイルを増やしたらここにも足す（test/sw.test.js が漏れを検出する）
