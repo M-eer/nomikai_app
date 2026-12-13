@@ -1,6 +1,7 @@
 // ホーム：イベントの一覧と新規作成
 import * as db from '../db.js';
 import { esc, go } from '../ui.js';
+import { getVersion } from '../pwa.js';
 
 function today() {
   const d = new Date();
@@ -25,7 +26,13 @@ export async function render(app) {
             <span class="grow">${esc(e.name)}</span><span class="muted">${esc(e.date)}</span>
           </a></li>`).join('')}
       </ul>`}
+    <p class="muted" id="app-version" style="margin-top:32px;text-align:center"></p>
   `;
+
+  getVersion().then((v) => {
+    const el = app.querySelector('#app-version');
+    if (el) el.textContent = v == null ? 'オフライン保存：未設定' : `版 ${v}（オフラインでも使えます）`;
+  });
 
   app.querySelector('#ev-create').addEventListener('click', async () => {
     const name = app.querySelector('#ev-name').value.trim() || '飲み会';

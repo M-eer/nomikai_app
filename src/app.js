@@ -16,6 +16,7 @@ import * as live from './screens/live.js';
 import * as cash from './screens/cash.js';
 import * as bill from './screens/bill.js';
 import * as result from './screens/result.js';
+import { setupServiceWorker } from './pwa.js';
 
 const routes = [
   [/^#?\/?$/, home],
@@ -74,3 +75,4 @@ window.addEventListener('unhandledrejection', (e) => {
 
 window.addEventListener('hashchange', route);
 route();
+setupServiceWorker();

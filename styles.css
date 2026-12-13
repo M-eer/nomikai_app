@@ -189,3 +189,12 @@ td.num, th.num { text-align: right; }
 .back { display: inline-flex; align-items: center; min-height: 48px; }
 /* 一覧のカードは左右に余白を付ける（.list の padding:0 を上書き） */
 .list.card { padding: 4px 16px; }
+
+/* 新しい版のお知らせ（画面の一番上。中身を隠さないよう、場所を取って表示し、スクロールしても上に残す） */
+.update-banner {
+  position: sticky; top: env(safe-area-inset-top); margin: 8px;
+  z-index: 50; display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; border-radius: 12px;
+  background: var(--surface2); color: var(--text); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.update-banner .grow { flex: 1; }

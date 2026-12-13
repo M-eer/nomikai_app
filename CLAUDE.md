@@ -13,6 +13,10 @@
 - 金額は円の整数、時間は分の整数で扱う。浮動小数点の誤差で切り上げ結果がずれないようにする（例：割合を分数のまま扱い、最後に整数演算で切り上げる）
 - 計算ロジックを変更したら必ず `node --test` を実行し、全テストが通ってから完了とする
 - 新しい依存関係の追加・外部サービスの利用が必要になった場合は、実装前に理由を説明して確認を取る
+- PWA：アプリのファイル（`index.html` / `styles.css` / `manifest.webmanifest` / `icons/` / `src/`）を変えたら、`sw.js` の `VERSION` を1つ上げる。ファイルを増やしたら `sw.js` の `FILES` にも足す（`test/sw.test.js` が漏れを検出する）
+  - pre-commit フック（`tools/hooks/pre-commit`）が VERSION の上げ忘れを止める。クローンし直したら `git config core.hooksPath tools/hooks` を1回実行する
+  - パスはすべて相対パスにする（公開先が `https://<ユーザー名>.github.io/nomikai_app/` のようにサブフォルダになるため）
+  - アイコンは `python3 tools/make_icons.py` で作り直せる
 
 ## 用語
 

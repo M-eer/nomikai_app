@@ -1,0 +1,22 @@
+#!/bin/sh
+# アプリのファイル（sw.js を含む）を変えたのに sw.js の VERSION が上がっていなければ、コミットを止める。
+# 有効にする：git config core.hooksPath tools/hooks（クローンし直したときも1回だけ実行）
+# どうしても今回だけ通したいとき：git commit --no-verify
+
+changed=$(git diff --cached --name-only -- index.html styles.css manifest.webmanifest icons src sw.js)
+[ -z "$changed" ] && exit 0
+
+# VERSION の数字を取り出す
+ver() { sed -n 's/^const VERSION = \([0-9][0-9]*\);$/\1/p'; }
+old=$(git show HEAD:sw.js 2>/dev/null | ver)   # 直前のコミットの値（無ければ空）
+new=$(git show :sw.js 2>/dev/null | ver)       # これからコミットする値
+
+# sw.js がまだコミットされていない（最初のコミット）なら通す。上がっていれば通す
+[ -z "$old" ] && exit 0
+[ -n "$new" ] && [ "$new" -gt "$old" ] && exit 0
+
+echo "【コミットを止めました】アプリのファイルが変わっていますが、sw.js の VERSION が上がっていません（今 ${old}、コミットしようとしている値 ${new:-不明}）。" >&2
+echo "変わったファイル：" >&2
+echo "$changed" | sed 's/^/  /' >&2
+echo "sw.js の VERSION を ${old} より大きくして git add sw.js してから、もう一度コミットしてください。" >&2
+exit 1
