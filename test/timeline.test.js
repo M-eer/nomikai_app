@@ -147,7 +147,7 @@ test('parseSessionTime：会の開始以後で最初のその時刻にする（�
 const ORDER = ['A', 'B', 'C', 'D', 'K']; // K は幹事
 const presence = (...logs) => buildPresence(logs);
 
-test('予定あり：それまでに始まったどの会でも途中退出した人を外し、外した人を返す（1つ前より前の会・確定済みを含む）', () => {
+test('予定あり：途中退出し、直前の会の終了時点にもいない人を外し、外した人を返す（1つ前より前の会・確定済みを含む）', () => {
   // 1次会：C が途中退出、A は現金のみで確定して退出
   const s1 = presence(
     log('join', 'A', T0), log('join', 'B', T0), log('join', 'C', T0), log('join', 'K', T0),
@@ -190,4 +190,51 @@ test('予定なし・どの会も始まっていない（事前の準備）：1�
   const r2 = defaultMembers({ order: ORDER, planned: null, prevPlanned: null, startedPresences: [] });
   assert.deepEqual(r2.ids, ORDER);
   assert.equal(r2.source, 'all');
+});
+
+test('予定あり：1次会で途中退出しても、2次会に合流して最後までいた人は3次会で外さない（W1）', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'B', T0), log('join', 'K', T0), log('leave', 'A', T0 + 30 * MIN));
+  const s2 = presence(log('join', 'B', T0), log('join', 'K', T0), log('join', 'A', T0 + 20 * MIN)); // A が途中参加して最後まで
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'B', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['A', 'B', 'K']);
+  assert.deepEqual(r.excluded, []);
+});
+
+test('予定あり：合流したあと直前の会でまた途中退出した人は外す', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'K', T0), log('leave', 'A', T0 + 30 * MIN));
+  const s2 = presence(log('join', 'K', T0), log('join', 'A', T0 + 20 * MIN), log('leave', 'A', T0 + 50 * MIN));
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['K']);
+  assert.deepEqual(r.excluded, ['A']);
+});
+
+test('予定あり：直前の会の終了時点にいたが予定外の人は、チェックなしで unplanned に入る（S4）', () => {
+  // 1次会に飛び入りの D が最後までいた。C は途中退出（予定外でも、終了時点にいないので unplanned には入らない）
+  const s1 = presence(log('join', 'B', T0), log('join', 'C', T0), log('join', 'K', T0), log('join', 'D', T0 + 40 * MIN),
+    log('leave', 'C', T0 + 10 * MIN));
+  const r = defaultMembers({ order: ORDER, planned: ['B', 'K'], prevPlanned: null, startedPresences: [s1] });
+  assert.deepEqual(r.ids, ['B', 'K']);
+  assert.deepEqual(r.unplanned, ['D']);
+  assert.deepEqual(r.excluded, []);
+});
+
+test('予定あり・まだどの会も始まっていない：unplanned は空', () => {
+  const r = defaultMembers({ order: ORDER, planned: ['B'], prevPlanned: null, startedPresences: [] });
+  assert.deepEqual(r.unplanned, []);
+});
+
+test('予定あり：直前の会がまだ記録中なら、今在席している人を「終了時点の在席者」とみなす', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'K', T0), log('leave', 'A', T0 + 30 * MIN));
+  const s2 = presence(log('join', 'K', T0), log('join', 'A', T0 + 20 * MIN)); // 終了前（記録中）
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['A', 'K']);
+});
+
+test('予定あり：その場精算で確定して退出した人も、次の会に合流して最後までいれば外さない', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'K', T0),
+    log('leave', 'A', T0 + 60 * MIN), log('confirm', 'A', T0 + 60 * MIN, { amount: 2000 }));
+  const s2 = presence(log('join', 'K', T0), log('join', 'A', T0 + 10 * MIN));
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['A', 'K']);
+  assert.deepEqual(r.excluded, []);
 });

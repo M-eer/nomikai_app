@@ -198,3 +198,7 @@ td.num, th.num { text-align: right; }
   background: var(--surface2); color: var(--text); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
 }
 .update-banner .grow { flex: 1; }
+.badge.unplanned { background: var(--warn-bg); color: var(--warn-text); }
+/* チェック欄でバッジが多いときは、名前を折らずにバッジを次の行へ回す */
+.check { flex-wrap: wrap; row-gap: 4px; }
+.badge { white-space: nowrap; }

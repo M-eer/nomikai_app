@@ -117,27 +117,33 @@ export function membersAtEnd(presence, order) {
  * @param {string[]|null} a.planned     この会の予定メンバー（未設定は null）
  * @param {string[]|null} a.prevPlanned 1つ前の会（この会より番号が小さい会のうち最後のもの）の予定メンバー（未設定・会が無いときは null）
  * @param {object[]} a.startedPresences それまでに始まった会の buildPresence の結果（番号順）
- * @returns {{ids: string[], excluded: string[], source: 'planned'|'previousEnd'|'previousPlan'|'all'}}
- *   excluded：予定メンバーのうち、それまでの会で途中退出した（確定済みを含む）ため外した人
+ * @returns {{ids: string[], excluded: string[], unplanned: string[], source: 'planned'|'previousEnd'|'previousPlan'|'all'}}
+ *   excluded ：予定メンバーのうち、それまでの会で途中退出し、直前に始まった会の終了時点にもいない人（チェックなし）
+ *   unplanned：予定メンバーではないが、直前に始まった会の終了時点で在席していた人（チェックなし。画面で「予定外」と出す）
  */
 export function defaultMembers({ order, planned, prevPlanned, startedPresences }) {
+  const lastPresence = startedPresences.at(-1);
+  const atLastEnd = new Set(lastPresence ? membersAtEnd(lastPresence, order) : []);
   if (planned != null) {
-    // 予定メンバーから、それまでに始まったどの会でも途中退出した人を外す（気づかれないまま請求しないため）
-    const left = new Set(startedPresences.flatMap((p) => Object.keys(p).filter((id) => p[id].leaveAt != null)));
+    // 外す人：それまでの会で途中退出（確定済みを含む）し、かつ直前の会の終了時点で在席していない人。
+    // 途中で抜けても、あとの会に合流して最後までいた人は外さない。気づかれないまま請求しないための確認は、外した人の表示で行う
+    const leftSomewhere = new Set(startedPresences.flatMap((p) => Object.keys(p).filter((id) => p[id].leaveAt != null)));
+    const gone = (id) => leftSomewhere.has(id) && !atLastEnd.has(id);
     const plannedIds = order.filter((id) => planned.includes(id));
     return {
-      ids: plannedIds.filter((id) => !left.has(id)),
-      excluded: plannedIds.filter((id) => left.has(id)),
+      ids: plannedIds.filter((id) => !gone(id)),
+      excluded: plannedIds.filter(gone),
+      unplanned: order.filter((id) => atLastEnd.has(id) && !planned.includes(id)),
       source: 'planned',
     };
   }
   // 予定が無く、前に始まった会がある（当日）：直前に始まった会の終了時点の在席者
   if (startedPresences.length > 0) {
-    return { ids: membersAtEnd(startedPresences.at(-1), order), excluded: [], source: 'previousEnd' };
+    return { ids: [...atLastEnd], excluded: [], unplanned: [], source: 'previousEnd' };
   }
   // 事前の準備：1つ前の会の予定メンバー。それも無ければ全員
   if (prevPlanned != null) {
-    return { ids: order.filter((id) => prevPlanned.includes(id)), excluded: [], source: 'previousPlan' };
+    return { ids: order.filter((id) => prevPlanned.includes(id)), excluded: [], unplanned: [], source: 'previousPlan' };
   }
-  return { ids: [...order], excluded: [], source: 'all' };
+  return { ids: [...order], excluded: [], unplanned: [], source: 'all' };
 }

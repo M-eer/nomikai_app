@@ -59,11 +59,13 @@ export async function render(app, eventId, sessionId) {
       ? `<p class="muted">開始済み（${hhmm(session.startAt)}）。途中参加はライブ記録の「＋途中参加」から追加します。</p>
          <p>${participants.filter((p) => members.has(p.id)).map((p) => esc(p.name)).join('、') || 'なし'}</p>`
       : `<p class="muted">${SOURCE_TEXT[init.source]}</p>
-         ${init.excluded.length ? `<p class="warn">途中退出した ${init.excluded.map((id) => esc(nameOf(id))).join('、')} を外しています（予定メンバーですが、それまでの会で退出済み）。この会にも参加するならチェックしてください。</p>` : ''}
+         ${init.excluded.length ? `<p class="warn">途中退出した ${init.excluded.map((id) => esc(nameOf(id))).join('、')} を外しています（予定メンバーですが、途中退出したあと前の会の終わりにもいませんでした）。この会にも参加するならチェックしてください。</p>` : ''}
+         ${init.unplanned.length ? `<p class="warn">予定外の ${init.unplanned.map((id) => esc(nameOf(id))).join('、')} が前の会の終わりにいました。この会にも参加するならチェックしてください。</p>` : ''}
          <section class="card">
            ${participants.map((p) => `
              <label class="check"><input type="checkbox" class="member" value="${esc(p.id)}" ${members.has(p.id) ? 'checked' : ''}>
-               ${esc(p.name)} ${p.payment === 'cash' ? '<span class="badge cash">現金のみ</span>' : ''}</label>`).join('')}
+               ${esc(p.name)} ${p.payment === 'cash' ? '<span class="badge cash">現金のみ</span>' : ''}
+               ${init.unplanned.includes(p.id) ? '<span class="badge unplanned">予定外（前の会にいた人）</span>' : ''}</label>`).join('')}
          </section>
          <h2>開始時刻</h2>
          <input id="start-time" type="time" value="" aria-label="開始時刻">
