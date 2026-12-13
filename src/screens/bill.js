@@ -1,6 +1,8 @@
 // 会計入力：会の終了時刻と最終会計額
+// 飲み放題ありの会は「コース単価 × その会の人数 ＋ コース外の注文」を初期値にする（その場精算と同じ考え方）
 import * as db from '../db.js';
 import { buildPresence, parseSessionTime } from '../timeline.js';
+import { defaultBillFor } from '../settle.js';
 import { esc, go, hhmm, yen, readInt } from '../ui.js';
 
 export async function render(app, eventId, sessionId) {
@@ -16,14 +18,26 @@ export async function render(app, eventId, sessionId) {
   const confirmed = members.filter((p) => presence[p.id].confirmedAmount != null);
   const confirmedSum = confirmed.reduce((a, p) => a + presence[p.id].confirmedAmount, 0);
 
+  // 飲み放題ありの会：コース分（コース単価 × この会に参加した人数。途中参加・途中退出・確定済みの人を含む）
+  const course = session.allYouCanDrinkMinutes != null && session.coursePrice != null
+    ? { base: defaultBillFor(session, logs), price: session.coursePrice, count: members.length }
+    : null;
+  const initialBill = session.bill ?? course?.base ?? '';
+  const initialExtra = course ? (session.bill != null ? session.bill - course.base : 0) : 0;
+
   app.innerHTML = `
     <p><a class="back" href="#/event/${esc(eventId)}/session/${esc(sessionId)}/live">← ライブ記録</a></p>
     <h1>${session.number}次会 ${esc(session.shopName)} の会計</h1>
     <section class="card stack">
       <div><label for="end">終了時刻（開始 ${hhmm(session.startAt)}）</label>
         <input id="end" type="time" value="${hhmm(session.endAt ?? Date.now())}"></div>
+      ${course ? `
+      <p>コース ${yen(course.price)} × ${course.count}人 = <strong>${yen(course.base)}</strong></p>
+      <div><label for="extra">コース外の注文（円）</label>
+        <input id="extra" type="number" inputmode="numeric" step="1" value="${esc(initialExtra)}"></div>` : ''}
       <div><label for="bill">最終会計額（円）</label>
-        <input id="bill" type="number" inputmode="numeric" min="1" step="1" value="${esc(session.bill ?? '')}" placeholder="伝票の金額"></div>
+        <input id="bill" type="number" inputmode="numeric" min="1" step="1" value="${esc(initialBill)}" placeholder="伝票の金額"></div>
+      ${course ? '<p class="muted">コース外の注文を入れると最終会計額が変わります。割引などで伝票と違うときは、最終会計額を直接直してください（コース外の注文は差額になります）。</p>' : ''}
     </section>
     <h2>この会の参加者（${members.length}人）</h2>
     <ul class="list card">
@@ -41,6 +55,19 @@ export async function render(app, eventId, sessionId) {
   `;
 
   const $ = (s) => app.querySelector(s);
+  if (course) {
+    // コース外の注文 ⇄ 最終会計額 をつなぐ（どちらを直しても、もう一方を合わせる）
+    // コース外の注文は、最終会計額を直接直したときにマイナス（割引分）になることがあるので符号付きで読む
+    const readSigned = (el) => (/^-?\d+$/.test(el.value.trim()) ? Number(el.value.trim()) : null);
+    $('#extra').addEventListener('input', () => {
+      const extra = readSigned($('#extra'));
+      if (extra != null) $('#bill').value = String(course.base + extra);
+    });
+    $('#bill').addEventListener('input', () => {
+      const bill = readInt($('#bill'));
+      if (bill != null) $('#extra').value = String(bill - course.base);
+    });
+  }
   $('#save').addEventListener('click', async (ev) => {
     if (ev.currentTarget.disabled) return;
     const fail = (m) => { $('#msg').textContent = m; $('#msg').hidden = false; };

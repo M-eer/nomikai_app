@@ -12,7 +12,7 @@
 // スキーマを変えるときは DB_VERSION を1つ上げ、upgrade() に「oldVersion < 新番号」の処理を足す。
 
 export const DB_NAME = 'nomikai';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 let dbPromise = null;
 
@@ -25,6 +25,16 @@ function upgrade(db, oldVersion, transaction) { // transaction は今後のデ�
     logs.createIndex('sessionId', 'sessionId');
     logs.createIndex('eventId', 'eventId');
     db.createObjectStore('collections', { keyPath: ['eventId', 'participantId'] });
+  }
+  if (oldVersion >= 1 && oldVersion < 2) {
+    // 版2：会に予定メンバー（plannedMemberIds）を足す。既存の会は「未設定（null）」にするだけで、他は変えない
+    const req = transaction.objectStore('sessions').openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return;
+      if (cur.value.plannedMemberIds === undefined) cur.update({ ...cur.value, plannedMemberIds: null });
+      cur.continue();
+    };
   }
 }
 
@@ -172,7 +182,9 @@ export async function deleteParticipant(id) {
 export async function createSession(fields) {
   const session = {
     id: newId(), shopName: '', allYouCanDrinkMinutes: null, coursePrice: null,
-    startAt: null, endAt: null, bill: null, receiverId: null, ...fields,
+    startAt: null, endAt: null, bill: null, receiverId: null,
+    plannedMemberIds: null, // 予定メンバー（準備中の会で保存する）。未設定は null
+    ...fields,
   };
   await tx('sessions', 'readwrite', (s) => done(s.sessions.put(session)));
   return session;

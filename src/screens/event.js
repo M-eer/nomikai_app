@@ -2,8 +2,11 @@
 import * as db from '../db.js';
 import { esc, go, yen, toast } from '../ui.js';
 
-function sessionStatus(s) {
-  if (s.startAt == null) return { label: '未開始', href: 'setup' };
+function sessionStatus(s, participants) {
+  if (s.startAt == null) {
+    const n = s.plannedMemberIds?.filter((id) => participants.some((p) => p.id === id)).length; // 削除した人は数えない
+    return { label: n != null ? `準備中・予定${n}人` : '準備中', href: 'setup' };
+  }
   if (s.endAt == null) return { label: '記録中', href: 'live' };
   if (s.bill == null) return { label: '会計待ち', href: 'bill' };
   return { label: `会計 ${yen(s.bill)}`, href: 'bill' };
@@ -56,7 +59,7 @@ export async function render(app, eventId) {
       ${sessions.length === 0 ? '<p class="muted">まだありません</p>' : `
         <ul class="list card">
           ${sessions.map((s) => {
-            const st = sessionStatus(s);
+            const st = sessionStatus(s, participants);
             return `<li><a class="row" href="#/event/${esc(eventId)}/session/${esc(s.id)}/${st.href}" style="text-decoration:none;color:inherit;min-height:48px">
               <span class="grow">${s.number}次会 ${esc(s.shopName)}</span><span class="badge">${esc(st.label)}</span>
             </a></li>`;

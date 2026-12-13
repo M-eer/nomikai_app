@@ -108,3 +108,36 @@ export function toCalcParticipants(presence, order, startMs) {
 export function membersAtEnd(presence, order) {
   return order.filter((id) => presence[id] && presence[id].leaveAt == null);
 }
+
+/**
+ * まだ始まっていない会の設定画面で、メンバーのチェック欄に最初から付けておく人。
+ *
+ * @param {object} a
+ * @param {string[]} a.order            参加者の id（表示順）。削除された人はここに無い
+ * @param {string[]|null} a.planned     この会の予定メンバー（未設定は null）
+ * @param {string[]|null} a.prevPlanned 1つ前の会（この会より番号が小さい会のうち最後のもの）の予定メンバー（未設定・会が無いときは null）
+ * @param {object[]} a.startedPresences それまでに始まった会の buildPresence の結果（番号順）
+ * @returns {{ids: string[], excluded: string[], source: 'planned'|'previousEnd'|'previousPlan'|'all'}}
+ *   excluded：予定メンバーのうち、それまでの会で途中退出した（確定済みを含む）ため外した人
+ */
+export function defaultMembers({ order, planned, prevPlanned, startedPresences }) {
+  if (planned != null) {
+    // 予定メンバーから、それまでに始まったどの会でも途中退出した人を外す（気づかれないまま請求しないため）
+    const left = new Set(startedPresences.flatMap((p) => Object.keys(p).filter((id) => p[id].leaveAt != null)));
+    const plannedIds = order.filter((id) => planned.includes(id));
+    return {
+      ids: plannedIds.filter((id) => !left.has(id)),
+      excluded: plannedIds.filter((id) => left.has(id)),
+      source: 'planned',
+    };
+  }
+  // 予定が無く、前に始まった会がある（当日）：直前に始まった会の終了時点の在席者
+  if (startedPresences.length > 0) {
+    return { ids: membersAtEnd(startedPresences.at(-1), order), excluded: [], source: 'previousEnd' };
+  }
+  // 事前の準備：1つ前の会の予定メンバー。それも無ければ全員
+  if (prevPlanned != null) {
+    return { ids: order.filter((id) => prevPlanned.includes(id)), excluded: [], source: 'previousPlan' };
+  }
+  return { ids: [...order], excluded: [], source: 'all' };
+}

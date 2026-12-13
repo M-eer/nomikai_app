@@ -1,7 +1,7 @@
 // 出来事ログ → 在席状況 の変換（src/timeline.js）のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toMinutes, buildPresence, toCalcParticipants, membersAtEnd, parseSessionTime } from '../src/timeline.js';
+import { toMinutes, buildPresence, toCalcParticipants, membersAtEnd, parseSessionTime, defaultMembers } from '../src/timeline.js';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 14, 10, 0); // 会の開始（ミリ秒）
@@ -141,4 +141,53 @@ test('parseSessionTime：会の開始以後で最初のその時刻にする（�
   assert.throws(() => parseSessionTime('22:00', start, nextMorning), /開始より前/);
   assert.throws(() => parseSessionTime('00:50', start, at(10, 15, 0, 30)), /未来/);
   assert.throws(() => parseSessionTime('', start, nextMorning), /時刻を入力/);
+});
+
+// ---- 開始メンバーの初期値（defaultMembers） ----
+const ORDER = ['A', 'B', 'C', 'D', 'K']; // K は幹事
+const presence = (...logs) => buildPresence(logs);
+
+test('予定あり：それまでに始まったどの会でも途中退出した人を外し、外した人を返す（1つ前より前の会・確定済みを含む）', () => {
+  // 1次会：C が途中退出、A は現金のみで確定して退出
+  const s1 = presence(
+    log('join', 'A', T0), log('join', 'B', T0), log('join', 'C', T0), log('join', 'K', T0),
+    log('leave', 'C', T0 + 30 * MIN),
+    log('leave', 'A', T0 + 60 * MIN), log('confirm', 'A', T0 + 60 * MIN, { amount: 2000 }),
+  );
+  // 2次会：B・K だけ（C・A はもういない）
+  const s2 = presence(log('join', 'B', T0), log('join', 'K', T0));
+  const r = defaultMembers({ order: ORDER, planned: ['A', 'B', 'C', 'K'], prevPlanned: null, startedPresences: [s1, s2] });
+  assert.deepEqual(r.ids, ['B', 'K']);
+  assert.deepEqual(r.excluded, ['A', 'C']); // 1つ前（2次会）ではなく1次会で抜けた人も外す
+  assert.equal(r.source, 'planned');
+});
+
+test('予定あり：退出を取り消した人は外さない。削除された参加者は予定から落とす', () => {
+  const l = log('leave', 'C', T0 + 30 * MIN);
+  const s1 = presence(log('join', 'B', T0), log('join', 'C', T0), l, log('undo', 'C', T0 + 31 * MIN, { targetLogId: l.id }));
+  const r = defaultMembers({ order: ['B', 'C'], planned: ['B', 'C', 'X'], prevPlanned: null, startedPresences: [s1] });
+  assert.deepEqual(r.ids, ['B', 'C']);
+  assert.deepEqual(r.excluded, []);
+});
+
+test('予定あり・まだどの会も始まっていない（事前の編集）：予定どおり', () => {
+  const r = defaultMembers({ order: ORDER, planned: ['K', 'B'], prevPlanned: ['A'], startedPresences: [] });
+  assert.deepEqual(r.ids, ['B', 'K']); // 並びは参加者の表示順
+  assert.equal(r.source, 'planned');
+});
+
+test('予定なし・前に始まった会がある（当日）：直前に始まった会の終了時点の在席者', () => {
+  const s1 = presence(log('join', 'A', T0), log('join', 'B', T0), log('leave', 'A', T0 + 10 * MIN));
+  const r = defaultMembers({ order: ORDER, planned: null, prevPlanned: ['A', 'B', 'C'], startedPresences: [s1] });
+  assert.deepEqual(r.ids, ['B']);
+  assert.equal(r.source, 'previousEnd');
+});
+
+test('予定なし・どの会も始まっていない（事前の準備）：1つ前の会の予定メンバー。無ければ全員', () => {
+  const r1 = defaultMembers({ order: ORDER, planned: null, prevPlanned: ['C', 'A', 'X'], startedPresences: [] });
+  assert.deepEqual(r1.ids, ['A', 'C']);
+  assert.equal(r1.source, 'previousPlan');
+  const r2 = defaultMembers({ order: ORDER, planned: null, prevPlanned: null, startedPresences: [] });
+  assert.deepEqual(r2.ids, ORDER);
+  assert.equal(r2.source, 'all');
 });
